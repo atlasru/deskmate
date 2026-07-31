@@ -1,0 +1,17 @@
+{
+  "name": "DeskMate",
+  "short_name": "DeskMate",
+  "description": "Настраиваемый AI-компаньон для рабочего стола.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#fbfaff",
+  "theme_color": "#f6f3ff",
+  "icons": [
+    {
+      "src": "favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

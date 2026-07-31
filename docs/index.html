@@ -1,0 +1,932 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="DeskMate — мягкий и настраиваемый AI-компаньон для рабочего стола.">
+  <meta name="theme-color" content="#f6f3ff">
+  <meta name="color-scheme" content="light dark">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="DeskMate — AI-компаньон для рабочего стола">
+  <meta property="og:description" content="Быстрый чат, файлы, кастомизация и живой маскот прямо на рабочем столе.">
+  <meta property="og:url" content="https://atlasru.github.io/deskmate/">
+  <link rel="canonical" href="https://atlasru.github.io/deskmate/">
+  <meta name="twitter:card" content="summary">
+  <title>DeskMate — AI-компаньон для рабочего стола</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="site.webmanifest">
+  <style>
+    :root {
+      --bg: #fbfaff;
+      --bg-soft: #f5f2fb;
+      --surface: rgba(255, 255, 255, 0.76);
+      --surface-solid: #ffffff;
+      --surface-strong: #efebf8;
+      --text: #292536;
+      --muted: #6f697d;
+      --line: rgba(70, 58, 94, 0.11);
+      --accent: #8068b2;
+      --accent-strong: #665094;
+      --accent-soft: #e9e1fa;
+      --mint: #b8ddcf;
+      --peach: #f2c7b8;
+      --shadow: 0 18px 50px rgba(71, 57, 100, 0.10);
+      --shadow-small: 0 8px 24px rgba(71, 57, 100, 0.08);
+      --radius-xl: 32px;
+      --radius-lg: 24px;
+      --radius-md: 18px;
+      --content: 1120px;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg: #17151d;
+        --bg-soft: #1e1b27;
+        --surface: rgba(35, 31, 45, 0.78);
+        --surface-solid: #24202d;
+        --surface-strong: #2d2838;
+        --text: #f5f1fb;
+        --muted: #b9b1c6;
+        --line: rgba(239, 232, 250, 0.10);
+        --accent: #bca8eb;
+        --accent-strong: #d0c0f4;
+        --accent-soft: #392f4e;
+        --mint: #6cae99;
+        --peach: #c98873;
+        --shadow: 0 18px 50px rgba(0, 0, 0, 0.25);
+        --shadow-small: 0 8px 24px rgba(0, 0, 0, 0.18);
+      }
+    }
+
+    :root[data-theme="dark"] {
+      --bg: #17151d;
+      --bg-soft: #1e1b27;
+      --surface: rgba(35, 31, 45, 0.78);
+      --surface-solid: #24202d;
+      --surface-strong: #2d2838;
+      --text: #f5f1fb;
+      --muted: #b9b1c6;
+      --line: rgba(239, 232, 250, 0.10);
+      --accent: #bca8eb;
+      --accent-strong: #d0c0f4;
+      --accent-soft: #392f4e;
+      --mint: #6cae99;
+      --peach: #c98873;
+      --shadow: 0 18px 50px rgba(0, 0, 0, 0.25);
+      --shadow-small: 0 8px 24px rgba(0, 0, 0, 0.18);
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      min-width: 300px;
+      background:
+        radial-gradient(circle at 12% 8%, color-mix(in srgb, var(--accent-soft) 72%, transparent), transparent 31rem),
+        radial-gradient(circle at 88% 16%, color-mix(in srgb, var(--mint) 27%, transparent), transparent 28rem),
+        var(--bg);
+      color: var(--text);
+      font-family: Inter, ui-rounded, "SF Pro Rounded", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a { color: inherit; }
+    button, a { -webkit-tap-highlight-color: transparent; }
+    img, svg { display: block; max-width: 100%; }
+    ::selection { background: var(--accent-soft); }
+
+    .skip-link {
+      position: fixed;
+      top: 12px;
+      left: 12px;
+      z-index: 100;
+      padding: 10px 14px;
+      border-radius: 12px;
+      background: var(--surface-solid);
+      transform: translateY(-150%);
+      transition: transform 180ms ease;
+    }
+    .skip-link:focus { transform: translateY(0); }
+
+    .container {
+      width: min(calc(100% - 36px), var(--content));
+      margin-inline: auto;
+    }
+
+    .site-header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      padding: 15px 0;
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      background: color-mix(in srgb, var(--bg) 80%, transparent);
+      border-bottom: 1px solid transparent;
+    }
+
+    .site-header.is-scrolled { border-color: var(--line); }
+
+    .nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 11px;
+      text-decoration: none;
+      font-weight: 750;
+      letter-spacing: -0.03em;
+      font-size: 1.08rem;
+    }
+
+    .brand-mark {
+      width: 34px;
+      height: 34px;
+      display: grid;
+      place-items: center;
+      border-radius: 12px;
+      background: var(--accent-soft);
+      box-shadow: inset 0 0 0 1px var(--line);
+    }
+
+    .brand-mark::before {
+      content: "";
+      width: 18px;
+      height: 16px;
+      border-radius: 48% 48% 46% 46%;
+      background: var(--accent);
+      box-shadow: 7px 1px 0 -5px var(--surface-solid), -7px 1px 0 -5px var(--surface-solid);
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .nav-links > a {
+      padding: 9px 12px;
+      border-radius: 12px;
+      color: var(--muted);
+      text-decoration: none;
+      font-size: 0.92rem;
+      transition: color 160ms ease, background 160ms ease;
+    }
+
+    .nav-links > a:hover,
+    .nav-links > a:focus-visible {
+      color: var(--text);
+      background: var(--surface);
+      outline: none;
+    }
+
+    .theme-button {
+      width: 42px;
+      height: 42px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      display: grid;
+      place-items: center;
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+      transition: transform 160ms ease, background 160ms ease;
+    }
+
+    .theme-button:hover { transform: translateY(-1px); background: var(--surface-solid); }
+    .theme-button:focus-visible { outline: 3px solid var(--accent-soft); outline-offset: 2px; }
+    .theme-button svg { width: 18px; height: 18px; }
+
+    main { overflow: hidden; }
+
+    .hero {
+      min-height: 680px;
+      display: grid;
+      align-items: center;
+      padding: 72px 0 92px;
+    }
+
+    .hero-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.08fr) minmax(330px, 0.92fr);
+      gap: clamp(42px, 7vw, 90px);
+      align-items: center;
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 18px;
+      padding: 7px 11px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: var(--surface);
+      color: var(--muted);
+      font-size: 0.82rem;
+      font-weight: 650;
+    }
+
+    .eyebrow-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #68b28e;
+      box-shadow: 0 0 0 4px color-mix(in srgb, #68b28e 16%, transparent);
+    }
+
+    h1, h2, h3, p { margin-top: 0; }
+    h1 {
+      max-width: 720px;
+      margin-bottom: 22px;
+      font-size: clamp(3.1rem, 8vw, 6.5rem);
+      line-height: 0.96;
+      letter-spacing: -0.075em;
+      font-weight: 790;
+    }
+
+    .hero-title-soft { color: var(--accent); }
+
+    .hero-copy {
+      max-width: 640px;
+      margin-bottom: 30px;
+      color: var(--muted);
+      font-size: clamp(1rem, 2vw, 1.18rem);
+    }
+
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 11px;
+      margin-bottom: 24px;
+    }
+
+    .button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      min-height: 48px;
+      padding: 0 18px;
+      border: 1px solid transparent;
+      border-radius: 15px;
+      text-decoration: none;
+      font-weight: 680;
+      font-size: 0.94rem;
+      transition: transform 160ms ease, box-shadow 160ms ease, background 160ms ease;
+    }
+
+    .button:hover { transform: translateY(-2px); }
+    .button:focus-visible { outline: 3px solid var(--accent-soft); outline-offset: 3px; }
+    .button svg { width: 18px; height: 18px; }
+    .button-primary {
+      background: var(--accent);
+      color: #fff;
+      box-shadow: 0 10px 24px color-mix(in srgb, var(--accent) 24%, transparent);
+    }
+    .button-primary:hover { background: var(--accent-strong); }
+    .button-secondary { border-color: var(--line); background: var(--surface); }
+    .button-secondary:hover { background: var(--surface-solid); box-shadow: var(--shadow-small); }
+
+    .microcopy {
+      color: var(--muted);
+      font-size: 0.82rem;
+    }
+
+    .hero-art {
+      position: relative;
+      min-height: 430px;
+      display: grid;
+      place-items: center;
+    }
+
+    .halo {
+      position: absolute;
+      width: min(95%, 430px);
+      aspect-ratio: 1;
+      border-radius: 50%;
+      background: radial-gradient(circle at 40% 35%, var(--accent-soft), color-mix(in srgb, var(--mint) 35%, transparent) 57%, transparent 70%);
+      filter: blur(1px);
+      animation: breathe 5s ease-in-out infinite;
+    }
+
+    .mascot-wrap {
+      position: relative;
+      z-index: 2;
+      width: 260px;
+      height: 310px;
+      display: grid;
+      place-items: center;
+      animation: float 4.2s ease-in-out infinite;
+    }
+
+    .mascot-body {
+      position: relative;
+      width: 205px;
+      height: 235px;
+      border-radius: 47% 47% 43% 43% / 42% 42% 57% 57%;
+      background:
+        radial-gradient(circle at 34% 25%, rgba(255,255,255,.82), transparent 19%),
+        linear-gradient(155deg, #d8ccf5 0%, #ab95dc 62%, #8e76c6 100%);
+      box-shadow: inset -18px -18px 35px rgba(69, 48, 111, .15), 0 30px 55px rgba(68, 48, 105, .18);
+    }
+
+    .mascot-ear {
+      position: absolute;
+      top: -14px;
+      width: 76px;
+      height: 85px;
+      background: #c9b9ed;
+      border-radius: 60% 40% 52% 48%;
+      z-index: -1;
+    }
+    .mascot-ear.left { left: 5px; transform: rotate(-24deg); }
+    .mascot-ear.right { right: 5px; transform: scaleX(-1) rotate(-24deg); }
+
+    .eye {
+      position: absolute;
+      top: 94px;
+      width: 14px;
+      height: 18px;
+      border-radius: 50%;
+      background: #3f3650;
+      animation: blink 5.6s infinite;
+    }
+    .eye.left { left: 62px; }
+    .eye.right { right: 62px; }
+
+    .cheek {
+      position: absolute;
+      top: 124px;
+      width: 28px;
+      height: 13px;
+      border-radius: 50%;
+      background: rgba(235, 146, 164, .35);
+      filter: blur(1px);
+    }
+    .cheek.left { left: 31px; }
+    .cheek.right { right: 31px; }
+
+    .mouth {
+      position: absolute;
+      top: 126px;
+      left: 50%;
+      width: 18px;
+      height: 10px;
+      border: 3px solid #4a3d5c;
+      border-top: 0;
+      border-left-color: transparent;
+      border-right-color: transparent;
+      border-radius: 0 0 20px 20px;
+      transform: translateX(-50%);
+    }
+
+    .foot {
+      position: absolute;
+      bottom: -11px;
+      width: 72px;
+      height: 39px;
+      border-radius: 50%;
+      background: #9c85ce;
+      z-index: -1;
+    }
+    .foot.left { left: 18px; transform: rotate(-9deg); }
+    .foot.right { right: 18px; transform: rotate(9deg); }
+
+    .bubble {
+      position: absolute;
+      top: 25px;
+      right: -50px;
+      max-width: 185px;
+      padding: 13px 15px;
+      border: 1px solid var(--line);
+      border-radius: 18px 18px 18px 5px;
+      background: var(--surface-solid);
+      box-shadow: var(--shadow-small);
+      color: var(--muted);
+      font-size: 0.82rem;
+      animation: bubble-in 600ms 500ms both;
+    }
+
+    .floating-chip {
+      position: absolute;
+      z-index: 3;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 13px;
+      border: 1px solid var(--line);
+      border-radius: 15px;
+      background: var(--surface);
+      backdrop-filter: blur(16px);
+      box-shadow: var(--shadow-small);
+      color: var(--muted);
+      font-size: 0.78rem;
+      font-weight: 620;
+    }
+    .chip-files { left: 0; bottom: 68px; transform: rotate(-4deg); }
+    .chip-style { right: 0; bottom: 34px; transform: rotate(4deg); }
+    .chip-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--peach); }
+    .chip-style .chip-dot { background: var(--mint); }
+
+    section { padding: 92px 0; }
+    .section-head { max-width: 650px; margin-bottom: 40px; }
+    .section-label {
+      margin-bottom: 10px;
+      color: var(--accent);
+      font-size: 0.82rem;
+      font-weight: 750;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+    h2 {
+      margin-bottom: 16px;
+      font-size: clamp(2rem, 5vw, 3.7rem);
+      line-height: 1.03;
+      letter-spacing: -0.055em;
+    }
+    .section-head p { color: var(--muted); }
+
+    .feature-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 15px;
+    }
+
+    .card {
+      padding: 24px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-lg);
+      background: var(--surface);
+      box-shadow: var(--shadow-small);
+    }
+
+    .feature-card { min-height: 232px; }
+    .feature-icon {
+      width: 44px;
+      height: 44px;
+      display: grid;
+      place-items: center;
+      margin-bottom: 28px;
+      border-radius: 15px;
+      background: var(--accent-soft);
+      color: var(--accent-strong);
+    }
+    .feature-icon svg { width: 21px; height: 21px; }
+    .feature-card h3 { margin-bottom: 9px; font-size: 1.05rem; letter-spacing: -0.02em; }
+    .feature-card p { margin-bottom: 0; color: var(--muted); font-size: 0.91rem; }
+
+    .showcase {
+      padding: 34px;
+      display: grid;
+      grid-template-columns: 0.85fr 1.15fr;
+      gap: 40px;
+      align-items: center;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-xl);
+      background: linear-gradient(145deg, var(--surface-solid), var(--bg-soft));
+      box-shadow: var(--shadow);
+    }
+
+    .showcase-copy { padding: 14px 8px; }
+    .showcase-copy h2 { font-size: clamp(2rem, 4vw, 3.25rem); }
+    .showcase-copy p { color: var(--muted); }
+
+    .mini-window {
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 25px;
+      background: var(--surface-solid);
+      box-shadow: var(--shadow);
+      transform: rotate(1.2deg);
+    }
+    .window-bar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 15px 17px;
+      border-bottom: 1px solid var(--line);
+    }
+    .window-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--surface-strong); }
+    .window-title { margin-left: 8px; color: var(--muted); font-size: 0.76rem; }
+    .chat-demo { padding: 25px 22px 22px; min-height: 300px; }
+    .message { max-width: 82%; margin-bottom: 12px; padding: 11px 13px; border-radius: 16px; font-size: 0.82rem; }
+    .message-user { margin-left: auto; border-bottom-right-radius: 5px; background: var(--accent); color: #fff; }
+    .message-ai { border-bottom-left-radius: 5px; background: var(--bg-soft); color: var(--muted); }
+    .file-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      margin-top: 8px;
+      padding: 8px 10px;
+      border: 1px solid var(--line);
+      border-radius: 11px;
+      background: var(--surface-solid);
+      color: var(--muted);
+      font-size: 0.72rem;
+    }
+    .composer { display: flex; gap: 8px; margin-top: 42px; padding: 8px; border: 1px solid var(--line); border-radius: 15px; background: var(--bg-soft); }
+    .composer-line { flex: 1; height: 8px; margin: auto 8px; border-radius: 8px; background: var(--surface-strong); }
+    .composer-send { width: 34px; height: 34px; border-radius: 11px; background: var(--accent); }
+
+    .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px; }
+    .step { position: relative; padding: 26px; }
+    .step-number {
+      width: 36px;
+      height: 36px;
+      display: grid;
+      place-items: center;
+      margin-bottom: 34px;
+      border-radius: 12px;
+      background: var(--text);
+      color: var(--bg);
+      font-size: 0.83rem;
+      font-weight: 750;
+    }
+    .step h3 { margin-bottom: 9px; }
+    .step p { margin: 0; color: var(--muted); font-size: 0.9rem; }
+
+    .privacy {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 28px;
+      align-items: center;
+      padding: 38px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-xl);
+      background: color-mix(in srgb, var(--mint) 15%, var(--surface-solid));
+    }
+    .privacy h2 { font-size: clamp(1.8rem, 4vw, 3rem); }
+    .privacy p { max-width: 680px; margin-bottom: 0; color: var(--muted); }
+    .privacy-badge {
+      width: 112px;
+      height: 112px;
+      display: grid;
+      place-items: center;
+      border-radius: 35px;
+      background: var(--surface);
+      color: var(--accent);
+      box-shadow: var(--shadow-small);
+    }
+    .privacy-badge svg { width: 43px; height: 43px; }
+
+    .about-grid {
+      display: grid;
+      grid-template-columns: 1.1fr 0.9fr;
+      gap: 18px;
+      align-items: stretch;
+    }
+    .about-card { padding: 34px; }
+    .about-card h2 { font-size: clamp(2rem, 4vw, 3.2rem); }
+    .about-card p { color: var(--muted); }
+    .contact-list { display: grid; gap: 10px; }
+    .contact-link {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 15px;
+      border: 1px solid var(--line);
+      border-radius: 15px;
+      background: var(--surface-solid);
+      text-decoration: none;
+      color: var(--text);
+      transition: transform 160ms ease, border-color 160ms ease;
+    }
+    .contact-link:hover { transform: translateX(3px); border-color: color-mix(in srgb, var(--accent) 35%, var(--line)); }
+    .contact-main { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .contact-icon { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 11px; background: var(--accent-soft); color: var(--accent); }
+    .contact-icon svg { width: 17px; height: 17px; }
+    .contact-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.9rem; }
+    .contact-arrow { color: var(--muted); }
+
+    .cta {
+      text-align: center;
+      padding: 70px 24px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-xl);
+      background: linear-gradient(145deg, color-mix(in srgb, var(--accent-soft) 65%, var(--surface-solid)), var(--surface-solid));
+      box-shadow: var(--shadow);
+    }
+    .cta h2 { max-width: 760px; margin-inline: auto; }
+    .cta p { max-width: 600px; margin: 0 auto 25px; color: var(--muted); }
+    .cta .hero-actions { justify-content: center; margin-bottom: 0; }
+
+    footer { padding: 34px 0 46px; color: var(--muted); font-size: 0.82rem; }
+    .footer-row { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+    .footer-links { display: flex; gap: 16px; }
+    .footer-links a { text-decoration: none; }
+    .footer-links a:hover { color: var(--text); }
+
+    @keyframes float { 0%, 100% { transform: translateY(0) rotate(-1deg); } 50% { transform: translateY(-14px) rotate(1deg); } }
+    @keyframes breathe { 0%, 100% { transform: scale(.96); opacity: .78; } 50% { transform: scale(1.04); opacity: 1; } }
+    @keyframes blink { 0%, 44%, 48%, 100% { transform: scaleY(1); } 46% { transform: scaleY(.08); } }
+    @keyframes bubble-in { from { opacity: 0; transform: translateY(8px) scale(.96); } to { opacity: 1; transform: none; } }
+
+    @media (max-width: 900px) {
+      .nav-links > a:not(.github-nav-link) { display: none; }
+      .hero { min-height: auto; padding-top: 56px; }
+      .hero-grid { grid-template-columns: 1fr; }
+      .hero-copy { max-width: 700px; }
+      .hero-art { min-height: 390px; }
+      .feature-grid { grid-template-columns: repeat(2, 1fr); }
+      .showcase { grid-template-columns: 1fr; }
+      .showcase-copy { padding: 5px; }
+      .steps { grid-template-columns: 1fr; }
+      .about-grid { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 620px) {
+      .container { width: min(calc(100% - 24px), var(--content)); }
+      .site-header { padding: 10px 0; }
+      .github-nav-link { display: none !important; }
+      .hero { padding: 42px 0 70px; }
+      h1 { font-size: clamp(3rem, 18vw, 5rem); }
+      .hero-actions { display: grid; }
+      .button { width: 100%; }
+      .hero-art { min-height: 345px; transform: scale(.88); margin-inline: -30px; }
+      section { padding: 70px 0; }
+      .feature-grid { grid-template-columns: 1fr; }
+      .feature-card { min-height: auto; }
+      .showcase { padding: 20px; border-radius: 25px; }
+      .privacy { grid-template-columns: 1fr; padding: 28px; }
+      .privacy-badge { width: 84px; height: 84px; border-radius: 27px; }
+      .about-card { padding: 25px; }
+      .cta { padding: 50px 20px; }
+      .footer-row { align-items: flex-start; flex-direction: column; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main">К содержимому</a>
+
+  <header class="site-header" id="siteHeader">
+    <div class="container nav">
+      <a class="brand" href="#top" aria-label="DeskMate — на главную">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span>DeskMate</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Основная навигация">
+        <a href="#features">Возможности</a>
+        <a href="#start">Установка</a>
+        <a href="#about">About</a>
+        <a class="github-nav-link" data-repo-link href="https://github.com/" target="_blank" rel="noreferrer">GitHub</a>
+        <button class="theme-button" id="themeButton" type="button" aria-label="Сменить тему" title="Сменить тему">
+          <svg id="themeIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9Z"/>
+          </svg>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero" id="top">
+      <div class="container hero-grid">
+        <div>
+          <div class="eyebrow"><span class="eyebrow-dot"></span> Open source · Electron · Gemini</div>
+          <h1>Помощник,<br><span class="hero-title-soft">который живёт</span><br>на рабочем столе.</h1>
+          <p class="hero-copy">DeskMate объединяет AI-чат, работу с файлами и живого настраиваемого маскота в одном лёгком приложении.</p>
+          <div class="hero-actions">
+            <a class="button button-primary" data-source-link href="https://github.com/" target="_blank" rel="noreferrer">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+              Скачать исходники
+            </a>
+            <a class="button button-secondary" data-repo-link href="https://github.com/" target="_blank" rel="noreferrer">
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .7a11.5 11.5 0 0 0-3.64 22.4c.58.1.79-.25.79-.56v-2.23c-3.24.7-3.92-1.37-3.92-1.37-.53-1.35-1.3-1.71-1.3-1.71-1.06-.73.08-.71.08-.71 1.17.08 1.79 1.2 1.79 1.2 1.04 1.79 2.73 1.27 3.4.97.1-.76.4-1.27.74-1.56-2.59-.3-5.31-1.29-5.31-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.47.11-3.05 0 0 .97-.31 3.16 1.18a10.9 10.9 0 0 1 5.76 0C17.04 5 18.01 5.31 18.01 5.31c.63 1.58.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.73 5.39-5.33 5.68.42.36.79 1.07.79 2.16v3.25c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .7Z"/></svg>
+              Открыть GitHub
+            </a>
+          </div>
+          <div class="microcopy">MIT License · без телеметрии · API-ключ хранится локально</div>
+        </div>
+
+        <div class="hero-art" aria-label="Иллюстрация маскота DeskMate">
+          <div class="halo"></div>
+          <div class="floating-chip chip-files"><span class="chip-dot"></span> Работа с файлами</div>
+          <div class="floating-chip chip-style"><span class="chip-dot"></span> 5 стилей маскота</div>
+          <div class="mascot-wrap">
+            <div class="bubble">Привет! Чем помочь?</div>
+            <div class="mascot-body">
+              <div class="mascot-ear left"></div>
+              <div class="mascot-ear right"></div>
+              <div class="eye left"></div>
+              <div class="eye right"></div>
+              <div class="cheek left"></div>
+              <div class="cheek right"></div>
+              <div class="mouth"></div>
+              <div class="foot left"></div>
+              <div class="foot right"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="features">
+      <div class="container">
+        <div class="section-head">
+          <div class="section-label">Возможности</div>
+          <h2>Всё нужное — рядом, но не мешает.</h2>
+          <p>DeskMate остаётся компактным, пока не понадобится полный чат, файл или настройка.</p>
+        </div>
+
+        <div class="feature-grid">
+          <article class="card feature-card">
+            <div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4Z"/><path d="M8 9h8M8 13h5"/></svg></div>
+            <h3>Два режима чата</h3>
+            <p>Один клик — быстрый вопрос и короткий ответ в баббле. Двойной клик — полноценный чат.</p>
+          </article>
+          <article class="card feature-card">
+            <div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M9 15h6M9 11h2"/></svg></div>
+            <h3>Файлы и изображения</h3>
+            <p>Прикрепляйте PDF, документы, изображения, таблицы и исходный код кнопкой или drag-and-drop.</p>
+          </article>
+          <article class="card feature-card">
+            <div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1 1.55V21h-4v-.08a1.7 1.7 0 0 0-1-1.55 1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3v-4h.08a1.7 1.7 0 0 0 1.55-1 1.7 1.7 0 0 0-.34-1.88l-.06-.06 2.83-2.83.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.55V3h4v.08a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.88-.34l.06-.06 2.83 2.83-.06.06A1.7 1.7 0 0 0 19.4 9c.14.6.67 1 1.28 1H21v4h-.32c-.61 0-1.14.4-1.28 1Z"/></svg></div>
+            <h3>Гибкая настройка</h3>
+            <p>Имя, цвет, размер, одежда, частота самостоятельных действий и интерфейс под ваш сценарий.</p>
+          </article>
+          <article class="card feature-card">
+            <div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 1.8 3.7L18 7.3l-3 2.9.7 4.1-3.7-2-3.7 2 .7-4.1-3-2.9 4.2-.6Z"/><path d="M5 18h14M7 21h10"/></svg></div>
+            <h3>Разные стили</h3>
+            <p>Классический, pixel art, неоновый, пластилиновый и монохромный внешний вид.</p>
+          </article>
+          <article class="card feature-card">
+            <div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v3M12 19v3M4.93 4.93l2.12 2.12M16.95 16.95l2.12 2.12M2 12h3M19 12h3M4.93 19.07l2.12-2.12M16.95 7.05l2.12-2.12"/><circle cx="12" cy="12" r="4"/></svg></div>
+            <h3>Живое поведение</h3>
+            <p>Маскот двигается, реагирует на курсор, отдыхает и иногда проявляет инициативу, пока вы работаете.</p>
+          </article>
+          <article class="card feature-card">
+            <div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg></div>
+            <h3>Локальные настройки</h3>
+            <p>Без телеметрии. API-ключ хранится локально и не попадает в экспорт резервной копии.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="container showcase">
+        <div class="showcase-copy">
+          <div class="section-label">Быстрый доступ</div>
+          <h2>Спросить можно, не отрываясь от работы.</h2>
+          <p>Компактный запрос подходит для коротких вопросов. Для длинной задачи откройте полный чат, приложите файлы и сохраните диалог.</p>
+        </div>
+        <div class="mini-window" aria-hidden="true">
+          <div class="window-bar"><span class="window-dot"></span><span class="window-dot"></span><span class="window-dot"></span><span class="window-title">DeskMate · Чат</span></div>
+          <div class="chat-demo">
+            <div class="message message-user">Кратко объясни, что в этом файле.</div>
+            <div class="message message-ai">Это конфигурация приложения: здесь задаются имя, стиль маскота и лимиты чата.<div class="file-pill">📄 config.js · 2.5 KB</div></div>
+            <div class="composer"><div class="composer-line"></div><div class="composer-send"></div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="start">
+      <div class="container">
+        <div class="section-head">
+          <div class="section-label">Начало работы</div>
+          <h2>Три простых шага.</h2>
+        </div>
+        <div class="steps">
+          <article class="card step"><div class="step-number">01</div><h3>Скачайте проект</h3><p>Загрузите ZIP с GitHub или клонируйте репозиторий.</p></article>
+          <article class="card step"><div class="step-number">02</div><h3>Установите зависимости</h3><p>В папке проекта выполните <code>npm install</code>.</p></article>
+          <article class="card step"><div class="step-number">03</div><h3>Запустите DeskMate</h3><p>Выполните <code>npm start</code>, затем добавьте Gemini API key в настройках.</p></article>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="container privacy">
+        <div>
+          <div class="section-label">Приватность</div>
+          <h2>Без скрытой телеметрии.</h2>
+          <p>DeskMate не собирает аналитику. Вложения отправляются модели только после того, как вы сами добавили их в запрос. Системный звук используется только после явного разрешения.</p>
+        </div>
+        <div class="privacy-badge" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15" r="1.2"/></svg></div>
+      </div>
+    </section>
+
+    <section id="about">
+      <div class="container about-grid">
+        <article class="card about-card">
+          <div class="section-label">About</div>
+          <h2>О проекте</h2>
+          <p>DeskMate — open-source эксперимент на стыке настольного помощника, AI-интерфейса и виртуального питомца. Проект создан с упором на мягкий интерфейс, кастомизацию и быстрый доступ к повседневным задачам.</p>
+          <p>Issues и pull requests приветствуются. Для крупных изменений лучше сначала открыть issue и описать идею.</p>
+        </article>
+
+        <aside class="card about-card" aria-label="Контакты разработчика">
+          <div class="section-label">Разработчик</div>
+          <h3>Связаться</h3>
+          <div class="contact-list">
+            <a class="contact-link" href="mailto:gen0l@protonmail.me">
+              <span class="contact-main"><span class="contact-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 7 8 6 8-6"/></svg></span><span class="contact-text">gen0l@protonmail.me</span></span><span class="contact-arrow">↗</span>
+            </a>
+            <a class="contact-link" href="https://t.me/payloadlol" target="_blank" rel="noreferrer">
+              <span class="contact-main"><span class="contact-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m22 3-8.5 18-4.8-6.2L2 11.5Z"/><path d="m8.7 14.8 4-3.6"/></svg></span><span class="contact-text">t.me/payloadlol</span></span><span class="contact-arrow">↗</span>
+            </a>
+            <a class="contact-link" href="https://t.me/niut898" target="_blank" rel="noreferrer">
+              <span class="contact-main"><span class="contact-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m22 3-8.5 18-4.8-6.2L2 11.5Z"/><path d="m8.7 14.8 4-3.6"/></svg></span><span class="contact-text">t.me/niut898</span></span><span class="contact-arrow">↗</span>
+            </a>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <section>
+      <div class="container cta">
+        <h2>Познакомьтесь с DeskMate.</h2>
+        <p>Исходный код открыт. Посмотрите проект, предложите идею или соберите свою версию компаньона.</p>
+        <div class="hero-actions">
+          <a class="button button-primary" data-repo-link href="https://github.com/" target="_blank" rel="noreferrer">Открыть репозиторий</a>
+          <a class="button button-secondary" data-issues-link href="https://github.com/" target="_blank" rel="noreferrer">Сообщить о проблеме</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container footer-row">
+      <div>© <span id="year"></span> DeskMate · MIT License</div>
+      <div class="footer-links"><a data-repo-link href="https://github.com/" target="_blank" rel="noreferrer">GitHub</a><a href="#about">Контакты</a><a href="#top">Наверх ↑</a></div>
+    </div>
+  </footer>
+
+  <script>
+    // Основные ссылки сайта. При смене репозитория достаточно отредактировать этот объект.
+    const SITE_CONFIG = {
+      repositoryUrl: "https://github.com/atlasru/deskmate",
+      defaultBranch: "main"
+    };
+
+    function detectRepositoryUrl() {
+      if (SITE_CONFIG.repositoryUrl) return SITE_CONFIG.repositoryUrl.replace(/\/$/, "");
+      const isGitHubPages = location.hostname.endsWith(".github.io");
+      if (!isGitHubPages) return "https://github.com/";
+
+      const owner = location.hostname.split(".")[0];
+      const firstPathPart = location.pathname.split("/").filter(Boolean)[0];
+      const repository = firstPathPart || `${owner}.github.io`;
+      return `https://github.com/${owner}/${repository}`;
+    }
+
+    const repositoryUrl = detectRepositoryUrl();
+    const isResolvedRepository = repositoryUrl !== "https://github.com/";
+    const sourceUrl = isResolvedRepository
+      ? `${repositoryUrl}/archive/refs/heads/${SITE_CONFIG.defaultBranch}.zip`
+      : repositoryUrl;
+
+    document.querySelectorAll("[data-repo-link]").forEach((link) => { link.href = repositoryUrl; });
+    document.querySelectorAll("[data-source-link]").forEach((link) => { link.href = sourceUrl; });
+    document.querySelectorAll("[data-issues-link]").forEach((link) => { link.href = isResolvedRepository ? `${repositoryUrl}/issues` : repositoryUrl; });
+    document.getElementById("year").textContent = new Date().getFullYear();
+
+    const root = document.documentElement;
+    const themeButton = document.getElementById("themeButton");
+    const themeIcon = document.getElementById("themeIcon");
+    const savedTheme = localStorage.getItem("deskmate-site-theme");
+    if (savedTheme === "light" || savedTheme === "dark") root.dataset.theme = savedTheme;
+
+    function effectiveDarkMode() {
+      if (root.dataset.theme) return root.dataset.theme === "dark";
+      return matchMedia("(prefers-color-scheme: dark)").matches;
+    }
+
+    function updateThemeButton() {
+      const dark = effectiveDarkMode();
+      themeButton.setAttribute("aria-label", dark ? "Включить светлую тему" : "Включить тёмную тему");
+      themeButton.setAttribute("title", dark ? "Светлая тема" : "Тёмная тема");
+      themeIcon.innerHTML = dark
+        ? '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.66 6.34l1.41-1.41"/>'
+        : '<path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9Z"/>';
+    }
+
+    themeButton.addEventListener("click", () => {
+      const nextTheme = effectiveDarkMode() ? "light" : "dark";
+      root.dataset.theme = nextTheme;
+      localStorage.setItem("deskmate-site-theme", nextTheme);
+      updateThemeButton();
+    });
+
+    matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", updateThemeButton);
+    updateThemeButton();
+
+    const header = document.getElementById("siteHeader");
+    const updateHeader = () => header.classList.toggle("is-scrolled", scrollY > 8);
+    addEventListener("scroll", updateHeader, { passive: true });
+    updateHeader();
+  </script>
+</body>
+</html>
