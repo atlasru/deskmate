@@ -1,0 +1,57 @@
+{
+  "name": "deskmate",
+  "version": "3.0.1",
+  "description": "Customizable AI desktop companion with quick chat, file attachments, wardrobe and lively idle behavior",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron .",
+    "dist": "electron-builder"
+  },
+  "keywords": [
+    "electron",
+    "desktop-mascot",
+    "desktop-companion",
+    "gemini",
+    "ai-assistant",
+    "virtual-pet"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/YOUR_USERNAME/DeskMate.git"
+  },
+  "bugs": {
+    "url": "https://github.com/YOUR_USERNAME/DeskMate/issues"
+  },
+  "homepage": "https://github.com/YOUR_USERNAME/DeskMate#readme",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  },
+  "build": {
+    "appId": "com.deskmate.app",
+    "productName": "DeskMate",
+    "asar": true,
+    "artifactName": "DeskMate-${version}.${ext}",
+    "files": [
+      "index.html",
+      "config.js",
+      "app.js",
+      "main.js",
+      "preload.js",
+      "tray16.png",
+      "tray32.png",
+      "package.json",
+      "README.md",
+      "LICENSE"
+    ],
+    "win": {
+      "target": "portable",
+      "signAndEditExecutable": false
+    }
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^24.13.0"
+  }
+}
