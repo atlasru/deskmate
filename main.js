@@ -10,7 +10,8 @@ const {
   Menu,
   nativeImage,
   dialog,
-  shell
+  shell,
+  net
 } = require('electron');
 const fs = require('fs/promises');
 const path = require('path');
@@ -24,6 +25,9 @@ const BACKUP_FILE_PREFIX = CONFIG.backup.filePrefix;
 
 let win = null;
 let tray = null;
+const aiRequests = new Map();
+const AI_MAX_REQUEST_BYTES = 32 * 1024 * 1024;
+const AI_MAX_RESPONSE_BYTES = 16 * 1024 * 1024;
 let alwaysOnTop = true;
 let st = {
   hidden: false,
@@ -45,6 +49,53 @@ function isSafeExternalUrl(rawUrl) {
   } catch {
     return false;
   }
+}
+
+
+function normalizeAIRequestUrl(rawUrl) {
+  try {
+    const url = new URL(String(rawUrl || ''));
+    if (!['https:', 'http:'].includes(url.protocol)) return null;
+    if (url.username || url.password) return null;
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
+function sanitizeAIHeaders(rawHeaders) {
+  const blocked = new Set(['host', 'content-length', 'cookie', 'set-cookie', 'connection', 'proxy-authorization']);
+  const headers = {};
+  if (!rawHeaders || typeof rawHeaders !== 'object') return headers;
+  for (const [name, value] of Object.entries(rawHeaders)) {
+    const normalizedName = String(name || '').trim();
+    if (!normalizedName || blocked.has(normalizedName.toLowerCase())) continue;
+    if (typeof value !== 'string' && typeof value !== 'number') continue;
+    headers[normalizedName] = String(value).slice(0, 16 * 1024);
+  }
+  return headers;
+}
+
+async function readLimitedResponse(response, maxBytes = AI_MAX_RESPONSE_BYTES) {
+  const reader = response.body?.getReader?.();
+  if (!reader) {
+    const text = await response.text();
+    if (Buffer.byteLength(text, 'utf8') > maxBytes) throw new Error('Ответ AI-сервера слишком большой');
+    return text;
+  }
+  const chunks = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      try { await reader.cancel(); } catch {}
+      throw new Error('Ответ AI-сервера слишком большой');
+    }
+    chunks.push(Buffer.from(value));
+  }
+  return Buffer.concat(chunks).toString('utf8');
 }
 
 function createWindow() {
@@ -242,6 +293,58 @@ ipcMain.handle('open-external', async (_event, url) => {
   if (!isSafeExternalUrl(url)) return false;
   await shell.openExternal(url);
   return true;
+});
+
+
+ipcMain.handle('ai:request', async (_event, payload) => {
+  const requestId = typeof payload?.requestId === 'string' ? payload.requestId.slice(0, 128) : `${Date.now()}`;
+  const url = normalizeAIRequestUrl(payload?.url);
+  if (!url) throw new Error('Некорректный адрес AI API');
+
+  const method = String(payload?.method || 'GET').toUpperCase();
+  if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) throw new Error('Недопустимый HTTP-метод');
+
+  const body = typeof payload?.body === 'string' ? payload.body : undefined;
+  if (body && Buffer.byteLength(body, 'utf8') > AI_MAX_REQUEST_BYTES) throw new Error('AI-запрос слишком большой');
+
+  const controller = new AbortController();
+  aiRequests.set(requestId, controller);
+  const timeoutMs = Math.max(1000, Math.min(180000, Number(payload?.timeoutMs) || 90000));
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const response = await net.fetch(url, {
+      method,
+      headers: sanitizeAIHeaders(payload?.headers),
+      body,
+      signal: controller.signal,
+      redirect: 'follow'
+    });
+    const responseHeaders = {};
+    for (const [name, value] of response.headers.entries()) responseHeaders[name] = value;
+    return {
+      ok: response.ok,
+      status: response.status,
+      statusText: response.statusText,
+      headers: responseHeaders,
+      body: await readLimitedResponse(response)
+    };
+  } catch (error) {
+    if (controller.signal.aborted) {
+      const aborted = new Error('AI-запрос остановлен');
+      aborted.name = 'AbortError';
+      throw aborted;
+    }
+    throw error;
+  } finally {
+    clearTimeout(timeoutId);
+    aiRequests.delete(requestId);
+  }
+});
+
+ipcMain.on('ai:cancel', (_event, requestId) => {
+  if (typeof requestId !== 'string') return;
+  aiRequests.get(requestId)?.abort();
 });
 
 ipcMain.on('quit-app', () => app.quit());

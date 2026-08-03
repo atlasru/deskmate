@@ -7,7 +7,14 @@
       defaultStyle: 'classic', styles: ['classic','pixel','neon','clay','mono']
     },
     assistant: {
-      defaultModel: 'gemini-flash-latest', modelAliases: ['gemini-flash-lite-latest','gemini-flash-latest'],
+      defaultProvider: 'openrouter',
+      providers: {
+        openrouter:{label:'OpenRouter',baseUrl:'https://openrouter.ai/api/v1',defaultModel:'openrouter/free',requiresKey:true,keyPlaceholder:'sk-or-v1-...'},
+        gemini:{label:'Google Gemini',defaultModel:'gemini-flash-latest',requiresKey:true,keyPlaceholder:'AIza...'},
+        yandex:{label:'Yandex AI Studio',baseUrl:'https://ai.api.cloud.yandex.net/v1',defaultModel:'aliceai-llm/latest',requiresKey:true,keyPlaceholder:'AQVN...'},
+        ollama:{label:'Ollama — локально',baseUrl:'http://localhost:11434/v1',defaultModel:'qwen3:8b',requiresKey:false,keyPlaceholder:'Не требуется'},
+        custom:{label:'Свой OpenAI-совместимый API',baseUrl:'http://localhost:1234/v1',defaultModel:'',requiresKey:false,keyPlaceholder:'Необязательно'}
+      },
       defaultTemperature: 0.7, defaultAnswerStyle: 'balanced',
       answerTokenLimits: { brief: 900, balanced: 2048, detailed: 4096 },
       requestTimeoutMs: 90000, quickReply: { timeoutMs: 45000, maxOutputTokens: 180, maxBubbleCharacters: 520 }
@@ -17,7 +24,7 @@
       chat: { width:390, height:560, minWidth:330, minHeight:400 },
       settings: { width:430, height:620, minWidth:360, minHeight:480 }
     },
-    backup: { format:'deskmate-backup', version:3, filePrefix:'deskmate-backup', maxSavedSessions:50 }
+    backup: { format:'deskmate-backup', version:4, filePrefix:'deskmate-backup', maxSavedSessions:50 }
   };
   const APP_NAME = CONFIG.app.name;
   const MASCOT_CONFIG = CONFIG.mascot;
@@ -25,6 +32,8 @@
   const FILE_CONFIG = CONFIG.files;
   const PANEL_CONFIG = CONFIG.panels;
   const BACKUP_CONFIG = CONFIG.backup;
+  const AI = window.DESKMATE_AI;
+  if (!AI) throw new Error('Не загружен providers.js');
 
   // ---------- безопасный Electron-мост ----------
   const electronAPI = window.deskMateAPI || window.mascotAPI || null;
@@ -64,6 +73,21 @@
   const keyPane  = document.getElementById('keyPane');
   const keyInp   = document.getElementById('keyInp');
   const modelSel = document.getElementById('modelSel');
+  const providerSel = document.getElementById('providerSel');
+  const providerDescription = document.getElementById('providerDescription');
+  const providerBaseUrlRow = document.getElementById('providerBaseUrlRow');
+  const providerBaseUrlInp = document.getElementById('providerBaseUrlInp');
+  const yandexFolderRow = document.getElementById('yandexFolderRow');
+  const yandexFolderInp = document.getElementById('yandexFolderInp');
+  const providerKeyRow = document.getElementById('providerKeyRow');
+  const providerKeyLabel = document.getElementById('providerKeyLabel');
+  const providerKeyLink = document.getElementById('providerKeyLink');
+  const openrouterFreeRow = document.getElementById('openrouterFreeRow');
+  const openrouterFreeToggle = document.getElementById('openrouterFreeToggle');
+  const modelIdInp = document.getElementById('modelIdInp');
+  const modelSuggestions = document.getElementById('modelSuggestions');
+  const modelsRefresh = document.getElementById('modelsRefresh');
+  const modelHelp = document.getElementById('modelHelp');
   const apiStatus = document.getElementById('apiStatus');
   const nameInp = document.getElementById('nameInp');
   const sizeRange = document.getElementById('sizeRange');
@@ -174,7 +198,8 @@
   const now = () => performance.now();
   const THEME_KEY = 'ui_theme';
   const UI_SCALE_KEY = 'ui_scale';
-  const TEMPERATURE_KEY = 'gemini_temperature';
+  const TEMPERATURE_KEY = 'ai_temperature';
+  const LEGACY_TEMPERATURE_KEY = 'gemini_temperature';
   const ANSWER_STYLE_KEY = 'answer_style';
   const PET_STYLE_KEY = 'pet_style';
   const AMBIENT_KEY = 'ambient_enabled';
@@ -184,7 +209,12 @@
   const darkScheme = matchMedia('(prefers-color-scheme: dark)');
   let themePreference = localStorage.getItem(THEME_KEY) || 'system';
   let uiScale = Math.min(1.2, Math.max(0.85, Number(localStorage.getItem(UI_SCALE_KEY)) || 1));
-  let temperature = Math.min(1, Math.max(0, Number(localStorage.getItem(TEMPERATURE_KEY)) || ASSISTANT_CONFIG.defaultTemperature));
+  const storedTemperature = localStorage.getItem(TEMPERATURE_KEY) ?? localStorage.getItem(LEGACY_TEMPERATURE_KEY);
+  let temperature = Math.min(1, Math.max(0, Number(storedTemperature) || ASSISTANT_CONFIG.defaultTemperature));
+  if (localStorage.getItem(TEMPERATURE_KEY) === null && localStorage.getItem(LEGACY_TEMPERATURE_KEY) !== null) {
+    localStorage.setItem(TEMPERATURE_KEY, String(temperature));
+    localStorage.removeItem(LEGACY_TEMPERATURE_KEY);
+  }
   let answerStyle = ['brief','balanced','detailed'].includes(localStorage.getItem(ANSWER_STYLE_KEY))
     ? localStorage.getItem(ANSWER_STYLE_KEY)
     : ASSISTANT_CONFIG.defaultAnswerStyle;
@@ -629,77 +659,221 @@
     setEyeState('surprised', 600);
   }
 
-  // ---------- чат / Gemini ----------
-  const KEY_STORE = 'gemini_api_key';
-  const MODEL_STORE = 'gemini_model';
+  // ---------- чат / AI-провайдеры ----------
+  const PROVIDER_STORE = 'ai_provider';
+  const PROVIDER_SETTINGS_STORE = 'ai_provider_settings_v1';
+  const OPENROUTER_FREE_STORE = 'openrouter_free_only';
+  const LEGACY_KEY_STORE = 'gemini_api_key';
+  const LEGACY_MODEL_STORE = 'gemini_model';
+  const PROVIDER_DEFINITIONS = ASSISTANT_CONFIG.providers || {};
   let history = [];
   let waiting = false;
+  let modelListController = null;
+  let modelsLoadedSignature = '';
+  let openrouterFreeOnly = localStorage.getItem(OPENROUTER_FREE_STORE) !== '0';
 
-  {
-    const saved = localStorage.getItem(MODEL_STORE);
-    const preferredModel = saved || ASSISTANT_CONFIG.defaultModel;
-    if (![...modelSel.options].some(option => option.value === preferredModel)){
-      const option = document.createElement('option');
-      option.value = preferredModel;
-      option.textContent = preferredModel.replace(/^gemini-/, '');
-      modelSel.prepend(option);
-    }
-    modelSel.value = preferredModel;
+  function defaultProviderState(providerId){
+    const definition = PROVIDER_DEFINITIONS[providerId] || {};
+    return {
+      apiKey: '',
+      model: definition.defaultModel || '',
+      baseUrl: definition.baseUrl || '',
+      folderId: ''
+    };
   }
+
+  function loadProviderSettings(){
+    const stored = safeJsonParse(localStorage.getItem(PROVIDER_SETTINGS_STORE) || '{}', {});
+    const result = {};
+    for (const providerId of Object.keys(PROVIDER_DEFINITIONS)){
+      result[providerId] = {...defaultProviderState(providerId), ...(stored?.[providerId] || {})};
+    }
+    const legacyKey = localStorage.getItem(LEGACY_KEY_STORE) || '';
+    const legacyModel = localStorage.getItem(LEGACY_MODEL_STORE) || '';
+    if (legacyKey && !result.gemini.apiKey) result.gemini.apiKey = legacyKey;
+    if (legacyModel) result.gemini.model = legacyModel;
+    if (legacyKey || legacyModel){
+      localStorage.removeItem(LEGACY_KEY_STORE);
+      localStorage.removeItem(LEGACY_MODEL_STORE);
+      localStorage.setItem(PROVIDER_SETTINGS_STORE, JSON.stringify(result));
+    }
+    return result;
+  }
+
+  let providerSettings = loadProviderSettings();
+  let activeProviderId = PROVIDER_DEFINITIONS[localStorage.getItem(PROVIDER_STORE)]
+    ? localStorage.getItem(PROVIDER_STORE)
+    : ASSISTANT_CONFIG.defaultProvider;
+  if (!PROVIDER_DEFINITIONS[activeProviderId]) activeProviderId = Object.keys(PROVIDER_DEFINITIONS)[0] || 'openrouter';
+  let editorProviderId = activeProviderId;
+  let providerSettingsDirty = false;
+
+  function persistProviderSettings(){
+    localStorage.setItem(PROVIDER_SETTINGS_STORE, JSON.stringify(providerSettings));
+    localStorage.setItem(PROVIDER_STORE, activeProviderId);
+    localStorage.setItem(OPENROUTER_FREE_STORE, openrouterFreeOnly ? '1' : '0');
+  }
+
+  function providerState(providerId = activeProviderId){
+    if (!providerSettings[providerId]) providerSettings[providerId] = defaultProviderState(providerId);
+    return providerSettings[providerId];
+  }
+
+  function providerDefinition(providerId = activeProviderId){
+    return PROVIDER_DEFINITIONS[providerId] || {};
+  }
+
+  function getKey(){ return String(providerState().apiKey || '').trim(); }
+
+  function isProviderConfigured(providerId = activeProviderId, state = providerState(providerId)){
+    const definition = providerDefinition(providerId);
+    if (definition.requiresKey !== false && !String(state.apiKey || '').trim()) return false;
+    if (!String(state.model || '').trim()) return false;
+    if (providerId === 'yandex' && !/^(gpt|ds):\/\//i.test(String(state.model || '')) && !String(state.folderId || '').trim()) return false;
+    if (providerId !== 'gemini' && !AI.normalizeBaseUrl(state.baseUrl, definition.baseUrl)) return false;
+    return true;
+  }
+
+  function connectionReadyText(){
+    const label = AI.providerLabel(activeProviderId);
+    return label.length > 18 ? 'Готов' : label;
+  }
+
+  function updateConnectionStatus(){
+    const ready = isProviderConfigured();
+    setConnectionStatus(ready ? 'ready' : '', ready ? connectionReadyText() : (providerDefinition().requiresKey === false ? 'Нужна модель' : 'Нужен ключ'));
+    connectionStatus.title = ready
+      ? `${AI.providerLabel(activeProviderId)} · ${providerState().model}`
+      : `Настройте ${AI.providerLabel(activeProviderId)}`;
+  }
+
+  function modelOptionLabel(model){
+    const name = String(model?.name || model?.id || '');
+    const id = String(model?.id || '');
+    if (!name || name === id) return id;
+    return `${name} · ${id}`;
+  }
+
+  function populateModelControls(models, selectedModel, {updateHeader = true, updateEditor = true} = {}){
+    const unique = [];
+    const seen = new Set();
+    for (const model of Array.isArray(models) ? models : []){
+      if (!model?.id || seen.has(model.id)) continue;
+      seen.add(model.id);
+      unique.push(model);
+    }
+    if (selectedModel && !seen.has(selectedModel)) unique.unshift({id:selectedModel,name:selectedModel});
+
+    if (updateHeader){
+      modelSel.replaceChildren();
+      for (const model of unique){
+        const option = document.createElement('option');
+        option.value = model.id;
+        option.textContent = modelOptionLabel(model);
+        option.title = modelOptionLabel(model);
+        modelSel.appendChild(option);
+      }
+      if (selectedModel) modelSel.value = selectedModel;
+    }
+
+    if (updateEditor){
+      modelSuggestions.replaceChildren();
+      for (const model of unique){
+        const option = document.createElement('option');
+        option.value = model.id;
+        option.label = model.name || model.id;
+        modelSuggestions.appendChild(option);
+      }
+    }
+  }
+
+  function syncActiveModelControls(models = []){
+    const state = providerState();
+    const selected = state.model || providerDefinition().defaultModel || '';
+    populateModelControls(models, selected, {updateHeader:true, updateEditor:editorProviderId === activeProviderId});
+    if (editorProviderId === activeProviderId) modelIdInp.value = selected;
+  }
+
   modelSel.addEventListener('change', () => {
-    localStorage.setItem(MODEL_STORE, modelSel.value);
+    providerState().model = modelSel.value;
+    if (editorProviderId === activeProviderId) modelIdInp.value = modelSel.value;
+    persistProviderSettings();
+    updateConnectionStatus();
   });
 
-  // подтягиваем актуальный список моделей у самого API, чтобы не гадать по именам
-  let modelsLoaded = false;
-  async function loadModels(){
-    const key = getKey();
-    if (!key){ setConnectionStatus('', 'Нужен ключ'); return; }
-    if (modelsLoaded){ setConnectionStatus('ready', 'Готов'); return; }
-    setConnectionStatus('busy', 'Модели…');
+  async function loadModels({providerId = activeProviderId, state = providerState(providerId), force = false, updateHeader = providerId === activeProviderId, updateEditor = providerId === editorProviderId} = {}){
+    const signature = JSON.stringify([
+      providerId,
+      String(state.apiKey || '').slice(-8),
+      state.baseUrl || '',
+      state.folderId || '',
+      providerId === 'openrouter' ? openrouterFreeOnly : false
+    ]);
+    if (!force && signature === modelsLoadedSignature && updateHeader) return;
+
+    modelListController?.abort();
+    modelListController = new AbortController();
+    if (updateHeader) setConnectionStatus('busy', 'Модели…');
+    if (modelsRefresh) modelsRefresh.disabled = true;
     try{
-      const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=100&key=' + encodeURIComponent(key));
-      const data = await res.json();
-      if (!res.ok || !data.models){ setConnectionStatus('error', 'Ошибка ключа'); return; }
-      let list = data.models
-        .filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
-        .map(m => m.name.replace('models/',''))
-        .filter(n => !/embed|imagen|image|tts|audio|veo|learnlm|aqa/i.test(n));
-      if (!list.length){ setConnectionStatus('error', 'Нет моделей'); return; }
-      // flash-модели наверх, поновее выше
-      list.sort((a,b) => {
-        const fa = a.includes('flash') ? 0 : 1;
-        const fb = b.includes('flash') ? 0 : 1;
-        if (fa !== fb) return fa - fb;
-        return b.localeCompare(a);
+      const models = await AI.listModels(providerId, state, {
+        freeOnly: openrouterFreeOnly,
+        signal: modelListController.signal,
+        timeoutMs: 30000
       });
-        modelSel.innerHTML = '';
-      for (const n of list){
-        const o = document.createElement('option');
-        o.value = n;
-        o.textContent = n.replace(/^gemini-/,'');
-        modelSel.appendChild(o);
+      const selected = state.model || providerDefinition(providerId).defaultModel || '';
+      populateModelControls(models, selected, {updateHeader, updateEditor});
+      if (updateHeader) modelsLoadedSignature = signature;
+      if (updateHeader) updateConnectionStatus();
+      return models;
+    }catch(error){
+      if (error.name === 'AbortError') return [];
+      const selected = state.model || providerDefinition(providerId).defaultModel || '';
+      populateModelControls([], selected, {updateHeader, updateEditor});
+      if (updateHeader){
+        setConnectionStatus('error', 'Ошибка моделей');
+        connectionStatus.title = error.message;
       }
-      // алиасы-указатели на самое свежее всегда доступны сверху
-      for (const alias of ASSISTANT_CONFIG.modelAliases){
-        if (!list.includes(alias)){
-          const o = document.createElement('option');
-          o.value = alias; o.textContent = alias.replace(/^gemini-/,'');
-          modelSel.insertBefore(o, modelSel.firstChild);
-        }
-      }
-      const saved = localStorage.getItem(MODEL_STORE);
-      if (saved && (list.includes(saved) || saved.includes('latest'))) modelSel.value = saved;
-      else modelSel.value = ASSISTANT_CONFIG.defaultModel;
-      localStorage.setItem(MODEL_STORE, modelSel.value);
-      modelsLoaded = true;
-      setConnectionStatus('ready', 'Готов');
-    }catch(e){
-      setConnectionStatus('error', 'Нет сети');
+      return [];
+    }finally{
+      if (modelsRefresh) modelsRefresh.disabled = false;
+      modelListController = null;
     }
   }
 
-  function getKey(){ return localStorage.getItem(KEY_STORE) || ''; }
+  function providerErrorMessage(error, model){
+    const status = Number(error?.status) || 0;
+    const raw = String(error?.message || 'Неизвестная ошибка');
+    const errorProviderId = error?.provider || activeProviderId;
+    if (error?.name === 'TimeoutError') return `Ответ от ${AI.providerLabel(errorProviderId)} не получен вовремя. Проверьте доступность сервиса или выберите другого провайдера.`;
+    if (error?.name === 'AbortError') return 'Генерация остановлена.';
+    if (status === 401 || status === 403) return 'Провайдер отклонил ключ или у ключа недостаточно прав.';
+    if (status === 402) return 'На аккаунте провайдера недостаточно средств или исчерпан установленный лимит расходов.';
+    if (status === 429){
+      const retry = error.retryAfter ? ` Повторите через ${error.retryAfter} сек.` : ' Повторите позже.';
+      return `Достигнут лимит модели «${model}».${retry}`;
+    }
+    if (status === 404) return `Модель «${model}» или адрес API не найдены.`;
+    if (/failed to fetch|network|net::|connection|econnrefused/i.test(raw)) return `Не удалось подключиться к ${AI.providerLabel(errorProviderId)}. Проверьте интернет или адрес локального сервера.`;
+    return `Ошибка ${AI.providerLabel(errorProviderId)}: ${raw}`;
+  }
+
+
+  function requestTimeoutFor(providerId, quick = false){
+    // Gemini может быть недоступен на уровне сети в отдельных регионах.
+    // Не заставляем пользователя ждать полторы минуты при заведомо недоступном endpoint.
+    if (providerId === 'gemini') return quick ? 15000 : 30000;
+    return quick ? ASSISTANT_CONFIG.quickReply.timeoutMs : ASSISTANT_CONFIG.requestTimeoutMs;
+  }
+
+  function timeoutError(){
+    const error = new Error('Истекло время ожидания ответа');
+    error.name = 'TimeoutError';
+    return error;
+  }
+
+  syncActiveModelControls();
+  updateConnectionStatus();
 
   let chatPos = null;
   let chatPinned = true;   // едет ли чат за маскотом
@@ -775,7 +949,7 @@
     placeChat();
     chat.classList.add('open');
     showEmptyState();
-    const needSettings = !getKey();
+    const needSettings = !isProviderConfigured();
     if (needSettings) openSettings('assistant');
     else {
       closeSettings();
@@ -856,12 +1030,11 @@
   async function sendQuickQuestion(){
     const text = quickInp.value.trim();
     if (!text || quickWaiting) return;
-    const key = getKey();
-    if (!key){
+    if (!isProviderConfigured()){
       closeQuickAsk();
       openChat();
       openSettings('assistant');
-      showToast('Добавьте API-ключ Gemini');
+      showToast(`Настройте ${AI.providerLabel(activeProviderId)}`);
       return;
     }
     lastPetInteraction = now();
@@ -872,32 +1045,31 @@
     showPetSpeech(`${petName} думает…`);
 
     ensurePersonaHistory();
-    const userParts = [{text}];
-    history.push({role:'user', parts:userParts});
+    history.push({role:'user', parts:[{text}]});
     addMsg('user', `[Быстрый вопрос] ${text}`);
     const requestHistory = JSON.parse(JSON.stringify(getRequestHistory()));
     const last = requestHistory[requestHistory.length - 1];
     if (last?.role === 'user') last.parts.push({text:'Ответь очень кратко: максимум 2 коротких предложения, без длинных списков и вступления. Ответ должен хорошо помещаться в небольшом пузыре возле маскота.'});
 
+    const state = providerState();
+    state.model = modelSel.value || state.model;
+    persistProviderSettings();
     quickRequestController = new AbortController();
-    const timeoutId = setTimeout(() => quickRequestController?.abort(), ASSISTANT_CONFIG.quickReply.timeoutMs);
+    const quickTimeoutMs = requestTimeoutFor(activeProviderId, true);
+    let quickTimedOut = false;
+    const timeoutId = setTimeout(() => {
+      quickTimedOut = true;
+      quickRequestController?.abort();
+    }, quickTimeoutMs);
     try{
-      const model = modelSel.value;
-      const res = await fetch(
-        'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(key),
-        {
-          method:'POST',
-          headers:{'Content-Type':'application/json'},
-          signal:quickRequestController.signal,
-          body:JSON.stringify({
-            contents:requestHistory,
-            generationConfig:{temperature:Math.min(temperature,.75),maxOutputTokens:ASSISTANT_CONFIG.quickReply.maxOutputTokens}
-          })
-        }
-      );
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error?.message || `HTTP ${res.status}`);
-      const answer = data.candidates?.[0]?.content?.parts?.map(part => part.text || '').join('').trim() || 'Не получилось сформировать ответ.';
+      const result = await AI.complete(activeProviderId, state, {
+        history: requestHistory,
+        temperature: Math.min(temperature, .75),
+        maxTokens: ASSISTANT_CONFIG.quickReply.maxOutputTokens,
+        timeoutMs: quickTimeoutMs,
+        signal: quickRequestController.signal
+      });
+      const answer = result.text || 'Не получилось сформировать ответ.';
       const bubbleLimit = ASSISTANT_CONFIG.quickReply.maxBubbleCharacters;
       const bubbleAnswer = answer.length > bubbleLimit ? answer.slice(0, Math.max(1, bubbleLimit - 3)).trimEnd() + '…' : answer;
       history.push({role:'model', parts:[{text:answer}]});
@@ -905,11 +1077,15 @@
       showPetSpeech(bubbleAnswer);
       setEyeState('happy', 900);
       quickInp.value = '';
+      setConnectionStatus('ready', connectionReadyText());
+      connectionStatus.title = `${AI.providerLabel(activeProviderId)} · ответила ${result.model}`;
     }catch(error){
       history.pop();
-      const message = error.name === 'AbortError' ? 'Запрос остановлен.' : `Не удалось ответить: ${error.message}`;
+      if (quickTimedOut && error?.name === 'AbortError') error = timeoutError();
+      const message = providerErrorMessage(error, state.model);
       addMsg('err', message);
       showPetSpeech(message);
+      setConnectionStatus('error', error.name === 'AbortError' ? 'Остановлено' : (error.name === 'TimeoutError' ? 'Нет ответа' : 'Ошибка API'));
       setEyeState('surprised', 700);
     }finally{
       clearTimeout(timeoutId);
@@ -1127,7 +1303,7 @@
     autoResizeInput();
     showEmptyState();
     closeSettings();
-    setConnectionStatus(getKey() ? 'ready' : '', getKey() ? 'Готов' : 'Нужен ключ');
+    updateConnectionStatus();
     showToast('Новый чат создан');
     return true;
   }
@@ -1141,7 +1317,7 @@
     sendBtn.setAttribute('aria-label', value ? 'Остановить генерацию' : 'Отправить сообщение');
     btnShot.disabled = value;
     btnAttach.disabled = value;
-    setConnectionStatus(value ? 'busy' : (getKey() ? 'ready' : ''), value ? 'Отвечает…' : (getKey() ? 'Готов' : 'Нужен ключ'));
+    if (value) setConnectionStatus('busy', 'Отвечает…'); else updateConnectionStatus();
   }
 
   function stopGeneration(){
@@ -1163,10 +1339,9 @@
     }
     const text = inp.value.trim();
     if (!text && !pendingShot && !pendingAttachments.length) return;
-    const key = getKey();
-    if (!key){
+    if (!isProviderConfigured()){
       openSettings('assistant');
-      showToast('Добавьте API-ключ Gemini');
+      showToast(`Настройте ${AI.providerLabel(activeProviderId)}`);
       return;
     }
 
@@ -1201,72 +1376,52 @@ ${attachment.text}`});
     }
 
     activeRequestController = new AbortController();
-    const timeoutId = setTimeout(() => activeRequestController?.abort(), ASSISTANT_CONFIG.requestTimeoutMs);
+    const requestTimeoutMs = requestTimeoutFor(activeProviderId, false);
+    let requestTimedOut = false;
+    const timeoutId = setTimeout(() => {
+      requestTimedOut = true;
+      activeRequestController?.abort();
+    }, requestTimeoutMs);
     setWaitingState(true);
     const typing = addMsg('typing', `${petName} думает…`, {record:false});
 
-    const model = modelSel.value;
+    const state = providerState();
+    state.model = modelSel.value || state.model;
+    persistProviderSettings();
+    const model = state.model;
+    let completedModel = '';
     try{
-      const res = await fetch(
-        'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(key),
-        {
-          method: 'POST',
-          headers: {'Content-Type': 'application/json'},
-          signal: activeRequestController.signal,
-          body: JSON.stringify({
-            contents: getRequestHistory(),
-            generationConfig: {
-              temperature,
-              maxOutputTokens: ASSISTANT_CONFIG.answerTokenLimits[answerStyle] || ASSISTANT_CONFIG.answerTokenLimits.balanced
-            }
-          })
-        }
-      );
-      const data = await res.json();
+      const result = await AI.complete(activeProviderId, state, {
+        history: getRequestHistory(),
+        temperature,
+        maxTokens: ASSISTANT_CONFIG.answerTokenLimits[answerStyle] || ASSISTANT_CONFIG.answerTokenLimits.balanced,
+        timeoutMs: requestTimeoutMs,
+        signal: activeRequestController.signal
+      });
       typing.remove();
-
-      if (!res.ok){
-        history.pop();
-        setConnectionStatus('error', 'Ошибка API');
-        if (res.status === 429){
-          const raw = (data.error && data.error.message) ? data.error.message : '';
-          const mSec = raw.match(/retry in ([\d.]+)s/i);
-          const wait = mSec ? Math.ceil(parseFloat(mSec[1])) : null;
-          let txt = `Достигнут лимит модели «${model}».`;
-          if (raw.includes('limit: 0')) txt += ' Для этой модели нет бесплатной квоты — выберите другую модель сверху.';
-          else if (wait) txt += ` Повторите через ~${wait} сек или переключите модель.`;
-          else txt += ' Повторите позже или переключите модель.';
-          addMsg('err', txt);
-        } else if (data.error && /no longer available|not found|deprecated/i.test(data.error.message || '')){
-          modelsLoaded = false;
-          loadModels();
-          addMsg('err', `Модель «${model}» больше недоступна. Список моделей обновляется.`);
-        } else {
-          const em = (data.error && data.error.message) ? data.error.message : ('HTTP ' + res.status);
-          addMsg('err', 'Ошибка API: ' + em);
-        }
-      } else {
-        const answer = data.candidates?.[0]?.content?.parts
-          ? data.candidates[0].content.parts.map(part => part.text || '').join('')
-          : '(пустой ответ)';
-        addMsg('bot', answer);
-        history.push({role:'model', parts:[{text: answer}]});
-        for (let i = 0; i < history.length; i++){
-          if (history[i].role === 'user'){
-            history[i].parts = history[i].parts.map(part => part.inline_data ? {text: '[здесь было вложение]'} : part);
-          }
+      completedModel = result.model || model;
+      const answer = result.text || '(пустой ответ)';
+      addMsg('bot', answer);
+      history.push({role:'model', parts:[{text: answer}]});
+      for (let i = 0; i < history.length; i++){
+        if (history[i].role === 'user'){
+          history[i].parts = history[i].parts.map(part => part.inline_data ? {text: '[здесь было вложение]'} : part);
         }
       }
+      setConnectionStatus('ready', connectionReadyText());
+      connectionStatus.title = `${AI.providerLabel(activeProviderId)} · ответила ${completedModel}`;
     } catch(err){
       typing.remove();
       history.pop();
-      if (err.name === 'AbortError') addMsg('err', 'Генерация остановлена.');
-      else addMsg('err', 'Нет соединения: ' + err.message);
-      setConnectionStatus('error', err.name === 'AbortError' ? 'Остановлено' : 'Нет сети');
+      if (requestTimedOut && err?.name === 'AbortError') err = timeoutError();
+      addMsg('err', providerErrorMessage(err, model));
+      setConnectionStatus('error', err.name === 'AbortError' ? 'Остановлено' : (err.name === 'TimeoutError' ? 'Нет ответа' : 'Ошибка API'));
+      if (err.status === 404) loadModels({force:true});
     } finally {
       clearTimeout(timeoutId);
       activeRequestController = null;
       setWaitingState(false);
+      if (completedModel) connectionStatus.title = `${AI.providerLabel(activeProviderId)} · ответила ${completedModel}`;
       inp.focus();
     }
   }
@@ -1400,7 +1555,7 @@ ${attachment.text}`});
     chat.classList.remove('drag-files');
   }));
 
-  // ---------- скриншот экрана для Gemini ----------
+  // ---------- скриншот экрана для AI-модели ----------
   let pendingShot = null; // base64 jpeg
   const shotChip = document.getElementById('shotChip');
   const btnShot  = document.getElementById('btnShot');
@@ -1492,13 +1647,32 @@ ${attachment.text}`});
   }
 
   document.querySelectorAll('[data-settings-tab]').forEach(button => {
-    button.addEventListener('click', () => selectSettingsTab(button.dataset.settingsTab));
+    button.addEventListener('click', () => {
+      const tab = button.dataset.settingsTab;
+      const assistantWasActive = document.querySelector('[data-settings-page="assistant"]')?.classList.contains('active');
+      if (assistantWasActive && tab !== 'assistant') captureProviderEditor();
+      selectSettingsTab(tab);
+      if (tab === 'assistant') {
+        renderProviderEditor(editorProviderId || activeProviderId, {load:true});
+      }
+    });
   });
 
   function closeSettings(){
     const wasOpen = keyPane.classList.contains('show');
     keyPane.classList.remove('show');
     chat.classList.remove('settings-mode');
+    if (wasOpen){
+      providerSettings = loadProviderSettings();
+      activeProviderId = PROVIDER_DEFINITIONS[localStorage.getItem(PROVIDER_STORE)]
+        ? localStorage.getItem(PROVIDER_STORE)
+        : ASSISTANT_CONFIG.defaultProvider;
+      openrouterFreeOnly = localStorage.getItem(OPENROUTER_FREE_STORE) !== '0';
+      editorProviderId = activeProviderId;
+      providerSettingsDirty = false;
+      syncActiveModelControls();
+      updateConnectionStatus();
+    }
     if (wasOpen && chatOpen){
       applyPanelSize(false);
       if (chatPinned) placeChat(); else clampPanelPosition();
@@ -1520,10 +1694,73 @@ ${attachment.text}`});
     }
   }
 
-  function openSettings(tab = 'appearance'){
-    keyInp.value = getKey();
+  function providerEditorSnapshot(){
+    return {
+      apiKey: keyInp.value.trim(),
+      model: modelIdInp.value.trim(),
+      baseUrl: providerBaseUrlInp.value.trim(),
+      folderId: yandexFolderInp.value.trim()
+    };
+  }
+
+  function captureProviderEditor(){
+    if (!editorProviderId) return;
+    providerSettings[editorProviderId] = {
+      ...defaultProviderState(editorProviderId),
+      ...providerState(editorProviderId),
+      ...providerEditorSnapshot()
+    };
+  }
+
+  function markProviderDirty(){
+    providerSettingsDirty = true;
+    apiStatus.textContent = 'Есть несохранённые изменения';
+    apiStatus.classList.add('dirty');
+    keyInp.classList.add('dirty');
+  }
+
+  function renderProviderEditor(providerId, {load = true} = {}){
+    editorProviderId = PROVIDER_DEFINITIONS[providerId] ? providerId : activeProviderId;
+    const definition = providerDefinition(editorProviderId);
+    const state = providerState(editorProviderId);
+    providerSel.value = editorProviderId;
+    providerDescription.textContent = definition.description || '';
+    keyInp.value = state.apiKey || '';
+    keyInp.placeholder = definition.keyPlaceholder || 'API-ключ';
+    keyInp.disabled = editorProviderId === 'ollama';
+    apiToggle.disabled = keyInp.disabled;
+    providerKeyLabel.textContent = definition.requiresKey === false ? 'API-ключ — необязательно' : `API-ключ ${definition.label || ''}`;
+    providerKeyLink.href = definition.keyUrl || '#';
+    providerKeyLink.textContent = editorProviderId === 'ollama' ? 'Скачать Ollama' : 'Получить ключ';
+    providerKeyLink.classList.toggle('settings-hidden', !definition.keyUrl);
+
+    providerBaseUrlRow.classList.toggle('settings-hidden', !['yandex','ollama','custom'].includes(editorProviderId));
+    providerBaseUrlInp.value = state.baseUrl || definition.baseUrl || '';
+    yandexFolderRow.classList.toggle('settings-hidden', editorProviderId !== 'yandex');
+    yandexFolderInp.value = state.folderId || '';
+    openrouterFreeRow.classList.toggle('settings-hidden', editorProviderId !== 'openrouter');
+    openrouterFreeToggle.checked = openrouterFreeOnly;
+    modelIdInp.value = state.model || definition.defaultModel || '';
+    modelIdInp.placeholder = definition.defaultModel || 'ID модели';
+    modelHelp.textContent = editorProviderId === 'openrouter'
+      ? 'Список загружается из OpenRouter. Для стабильного характера можно закрепить конкретную модель вместо openrouter/free.'
+      : editorProviderId === 'yandex'
+        ? 'Можно указать короткий ID модели или полный URI gpt://…'
+        : 'Модель также можно переключать в верхней панели чата.';
+
     keyInp.type = 'password';
     apiToggle.textContent = 'Показать';
+    apiStatus.textContent = providerSettingsDirty ? 'Есть несохранённые изменения' : 'Нет изменений';
+    apiStatus.classList.toggle('dirty', providerSettingsDirty);
+    keyInp.classList.toggle('dirty', providerSettingsDirty);
+    populateModelControls([], modelIdInp.value, {updateHeader:false, updateEditor:true});
+    if (load) loadModels({providerId:editorProviderId,state,force:true,updateHeader:editorProviderId === activeProviderId,updateEditor:true});
+  }
+
+  function openSettings(tab = 'appearance'){
+    editorProviderId = activeProviderId;
+    providerSettingsDirty = false;
+    renderProviderEditor(editorProviderId, {load:tab === 'assistant'});
     syncSettingsInputs();
     selectSettingsTab(tab);
     keyPane.classList.add('show');
@@ -1531,9 +1768,6 @@ ${attachment.text}`});
     applyPanelSize(true);
     if (chatPinned) placeChat(); else clampPanelPosition();
     document.querySelector('.settings-scroll')?.scrollTo({top:0});
-    apiStatus.textContent = 'Нет изменений';
-    apiStatus.classList.remove('dirty');
-    keyInp.classList.remove('dirty');
     refreshSystemSettings();
     keyInp.blur();
   }
@@ -1542,11 +1776,25 @@ ${attachment.text}`});
   document.getElementById('keyClose').addEventListener('click', closeSettings);
   saveSessionBtn.addEventListener('click', saveCurrentSession);
 
-  keyInp.addEventListener('input', () => {
-    const dirty = keyInp.value.trim() !== getKey();
-    apiStatus.textContent = dirty ? 'Есть несохранённые изменения' : 'Нет изменений';
-    apiStatus.classList.toggle('dirty', dirty);
-    keyInp.classList.toggle('dirty', dirty);
+  [keyInp, modelIdInp, providerBaseUrlInp, yandexFolderInp].forEach(input => input.addEventListener('input', markProviderDirty));
+
+  providerSel.addEventListener('change', () => {
+    captureProviderEditor();
+    renderProviderEditor(providerSel.value, {load:true});
+    markProviderDirty();
+  });
+
+  openrouterFreeToggle.addEventListener('change', async () => {
+    openrouterFreeOnly = openrouterFreeToggle.checked;
+    markProviderDirty();
+    if (editorProviderId === 'openrouter') await loadModels({providerId:'openrouter',state:providerState('openrouter'),force:true,updateHeader:activeProviderId === 'openrouter',updateEditor:true});
+  });
+
+  modelIdInp.addEventListener('change', () => {
+    if (editorProviderId === activeProviderId){
+      const value = modelIdInp.value.trim();
+      populateModelControls([], value, {updateHeader:true,updateEditor:true});
+    }
   });
 
   apiToggle.addEventListener('click', () => {
@@ -1555,22 +1803,31 @@ ${attachment.text}`});
     apiToggle.textContent = reveal ? 'Скрыть' : 'Показать';
   });
 
+  modelsRefresh.addEventListener('click', async () => {
+    captureProviderEditor();
+    const models = await loadModels({providerId:editorProviderId,state:providerState(editorProviderId),force:true,updateHeader:editorProviderId === activeProviderId,updateEditor:true});
+    showToast(models.length ? `Загружено моделей: ${models.length}` : 'Список моделей не получен');
+  });
+
   apiTest.addEventListener('click', async () => {
-    const key = keyInp.value.trim();
-    if (!key){ showToast('Введите API-ключ'); return; }
+    captureProviderEditor();
+    const state = providerState(editorProviderId);
     apiTest.disabled = true;
     apiTest.textContent = 'Проверяю…';
+    apiStatus.textContent = 'Проверка…';
     try{
-      const response = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1&key=' + encodeURIComponent(key));
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error?.message || `HTTP ${response.status}`);
-      apiStatus.textContent = 'Ключ работает';
-      apiStatus.classList.remove('dirty');
-      showToast('Соединение с Gemini установлено');
+      const result = await AI.testConnection(editorProviderId, state, {timeoutMs:20000});
+      apiStatus.textContent = providerSettingsDirty ? 'Подключение работает — сохраните изменения' : 'Подключение работает';
+      apiStatus.classList.toggle('dirty', providerSettingsDirty);
+      keyInp.classList.toggle('dirty', providerSettingsDirty);
+      if (Array.isArray(result.models) && result.models.length){
+        populateModelControls(result.models, state.model, {updateHeader:editorProviderId === activeProviderId,updateEditor:true});
+      }
+      showToast(`${AI.providerLabel(editorProviderId)}: ${result.message}`);
     }catch(error){
-      apiStatus.textContent = 'Ошибка ключа';
+      apiStatus.textContent = 'Ошибка подключения';
       apiStatus.classList.add('dirty');
-      showToast('Проверка не пройдена: ' + error.message, 3500);
+      showToast(providerErrorMessage(error, state.model), 4200);
     }finally{
       apiTest.disabled = false;
       apiTest.textContent = 'Проверить';
@@ -1617,9 +1874,11 @@ ${attachment.text}`});
   });
 
   document.getElementById('keySave').addEventListener('click', () => {
-    const key = keyInp.value.trim();
-    if (key) localStorage.setItem(KEY_STORE, key);
-    else localStorage.removeItem(KEY_STORE);
+    captureProviderEditor();
+    activeProviderId = PROVIDER_DEFINITIONS[providerSel.value] ? providerSel.value : activeProviderId;
+    const activeState = providerState();
+    activeState.model = activeState.model || providerDefinition().defaultModel || '';
+    persistProviderSettings();
 
     themePreference = ['system','dark','light'].includes(themeSel.value) ? themeSel.value : 'system';
     uiScale = Math.min(1.2, Math.max(0.85, Number(uiScaleRange.value) / 100));
@@ -1647,9 +1906,11 @@ ${attachment.text}`});
     syncPetPersonaInHistory();
     syncSettingsInputs();
 
-    modelsLoaded = false;
-    if (key) loadModels();
-    setConnectionStatus(key ? 'ready' : '', key ? 'Готов' : 'Нужен ключ');
+    modelsLoadedSignature = '';
+    syncActiveModelControls();
+    loadModels({force:true});
+    updateConnectionStatus();
+    providerSettingsDirty = false;
     apiStatus.textContent = 'Сохранено';
     apiStatus.classList.remove('dirty');
     keyInp.classList.remove('dirty');
@@ -1673,6 +1934,13 @@ ${attachment.text}`});
         answerStyle,
         splatOnUp,
         musicPref,
+        aiProvider: activeProviderId,
+        aiProviders: Object.fromEntries(Object.entries(providerSettings).map(([id, value]) => [id, {
+          model: value.model || '',
+          baseUrl: value.baseUrl || providerDefinition(id).baseUrl || '',
+          folderId: value.folderId || ''
+        }])),
+        openrouterFreeOnly,
         model: modelSel.value,
         outfit,
         petStyle,
@@ -1737,7 +2005,28 @@ ${attachment.text}`});
       localStorage.setItem(ANSWER_STYLE_KEY, ['brief','balanced','detailed'].includes(settings.answerStyle) ? settings.answerStyle : ASSISTANT_CONFIG.defaultAnswerStyle);
       localStorage.setItem('splat_on_up', settings.splatOnUp === false ? '0' : '1');
       localStorage.setItem('music_detect', settings.musicPref === false ? '0' : '1');
-      if (settings.model) localStorage.setItem(MODEL_STORE, String(settings.model));
+      const importedProviders = {};
+      const currentProviderSettings = loadProviderSettings();
+      for (const providerId of Object.keys(PROVIDER_DEFINITIONS)){
+        const imported = settings.aiProviders?.[providerId] || {};
+        importedProviders[providerId] = {
+          ...defaultProviderState(providerId),
+          ...currentProviderSettings[providerId],
+          model: String(imported.model || currentProviderSettings[providerId]?.model || defaultProviderState(providerId).model || ''),
+          baseUrl: String(imported.baseUrl || currentProviderSettings[providerId]?.baseUrl || defaultProviderState(providerId).baseUrl || ''),
+          folderId: String(imported.folderId || currentProviderSettings[providerId]?.folderId || ''),
+          apiKey: currentProviderSettings[providerId]?.apiKey || ''
+        };
+      }
+      let importedProviderId = PROVIDER_DEFINITIONS[settings.aiProvider] ? settings.aiProvider : '';
+      if (!importedProviderId && settings.model){
+        importedProviderId = 'gemini';
+        importedProviders.gemini.model = String(settings.model);
+      }
+      if (!importedProviderId) importedProviderId = ASSISTANT_CONFIG.defaultProvider;
+      localStorage.setItem(PROVIDER_SETTINGS_STORE, JSON.stringify(importedProviders));
+      localStorage.setItem(PROVIDER_STORE, importedProviderId);
+      localStorage.setItem(OPENROUTER_FREE_STORE, settings.openrouterFreeOnly === false ? '0' : '1');
       if (settings.outfit) localStorage.setItem('outfit', JSON.stringify(settings.outfit));
       localStorage.setItem(PET_STYLE_KEY, MASCOT_CONFIG.styles.includes(settings.petStyle) ? settings.petStyle : MASCOT_CONFIG.defaultStyle);
       localStorage.setItem(AMBIENT_KEY, settings.ambientEnabled === false ? '0' : '1');
@@ -1812,7 +2101,7 @@ ${attachment.text}`});
   applyPetSettings({ name: petName, size: petSize, color: petColor });
   applyPetStyle(petStyle);
   syncSettingsInputs();
-  setConnectionStatus(getKey() ? 'ready' : '', getKey() ? 'Готов' : 'Нужен ключ');
+  updateConnectionStatus();
 
   // ---------- контекстное меню ----------
   let ctxOpen = false;

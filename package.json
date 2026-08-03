@@ -1,7 +1,7 @@
 {
   "name": "deskmate",
-  "version": "3.0.1",
-  "description": "Customizable AI desktop companion with quick chat, file attachments, wardrobe and lively idle behavior",
+  "version": "3.1.1",
+  "description": "Настраиваемый AI-компаньон для рабочего стола с OpenRouter, Yandex AI Studio, Gemini, Ollama и OpenAI-совместимыми API",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
@@ -12,18 +12,23 @@
     "electron",
     "desktop-mascot",
     "desktop-companion",
+    "openrouter",
+    "deepseek",
+    "qwen",
+    "yandexgpt",
     "gemini",
+    "ollama",
     "ai-assistant",
     "virtual-pet"
   ],
   "repository": {
     "type": "git",
-    "url": "https://github.com/YOUR_USERNAME/DeskMate.git"
+    "url": "https://github.com/atlasru/deskmate.git"
   },
   "bugs": {
-    "url": "https://github.com/YOUR_USERNAME/DeskMate/issues"
+    "url": "https://github.com/atlasru/deskmate/issues"
   },
-  "homepage": "https://github.com/YOUR_USERNAME/DeskMate#readme",
+  "homepage": "https://atlasru.github.io/deskmate/",
   "license": "MIT",
   "engines": {
     "node": ">=18"
@@ -36,6 +41,7 @@
     "files": [
       "index.html",
       "config.js",
+      "providers.js",
       "app.js",
       "main.js",
       "preload.js",
@@ -43,7 +49,9 @@
       "tray32.png",
       "package.json",
       "README.md",
-      "LICENSE"
+      "LICENSE",
+      "CHANGELOG.md",
+      "SECURITY.md"
     ],
     "win": {
       "target": "portable",

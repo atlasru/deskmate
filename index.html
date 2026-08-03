@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; connect-src https://generativelanguage.googleapis.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; connect-src https: http://127.0.0.1:* http://localhost:*; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>DeskMate</title>
 <style>
   :root{
@@ -1022,6 +1022,12 @@
   }
   #keyPane input:focus{border-color:var(--blue);}
   .api-block{padding:12px;border:1px solid rgba(255, 111, 111, .7);border-radius:10px;background:rgba(91,31,36,.26);}
+  .provider-card{gap:14px;}
+  .provider-note{margin:0;color:var(--muted);font-size:11px;line-height:1.45;}
+  .provider-link,.text-button{color:var(--blue);font:inherit;font-size:11px;text-decoration:none;background:none;border:0;padding:0;cursor:pointer;}
+  .provider-link:hover,.text-button:hover{text-decoration:underline;}
+  .settings-hidden{display:none !important;}
+  #modelIdInp,#providerBaseUrlInp,#yandexFolderInp{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11.5px;}
   .api-input.dirty{border-color:#ff7777 !important;box-shadow:0 0 0 1px rgba(255,120,120,.4);}
   .api-status{color:var(--muted);font-size:11px;}
   .api-status.dirty{color:#ffb3b3;}
@@ -1240,9 +1246,8 @@
     <div id="chatHeader">
       <div class="dot" aria-hidden="true"></div>
       <span class="gm">DeskMate</span>
-      <select id="modelSel" aria-label="Модель Gemini" title="Модель Gemini">
-        <option value="gemini-flash-latest">flash-latest</option>
-        <option value="gemini-flash-lite-latest">flash-lite-latest</option>
+      <select id="modelSel" aria-label="AI-модель" title="AI-модель">
+        <option value="openrouter/free">openrouter/free</option>
       </select>
       <div class="sp"></div>
       <button class="icoBtn" id="btnNewChat" title="новый чат" aria-label="Новый чат">
@@ -1333,11 +1338,45 @@
         </section>
 
         <section class="settings-page" data-settings-page="assistant">
-          <div class="settings-card api-block">
-            <div class="settings-row"><label class="settings-label" for="keyInp">API-ключ Gemini</label><span id="apiStatus" class="api-status">Нет изменений</span></div>
-            <input id="keyInp" type="password" placeholder="AIza..." class="api-input" autocomplete="off">
-            <div class="api-actions"><button id="apiToggle" class="mini-btn secondary-btn" type="button">Показать</button><button id="apiTest" class="mini-btn secondary-btn" type="button">Проверить</button></div>
-            <p class="api-note">Ключ хранится только локально и не попадает в резервную копию.</p>
+          <div class="settings-card provider-card">
+            <div class="settings-row"><div class="settings-card-title">AI-провайдер</div><span id="apiStatus" class="api-status">Нет изменений</span></div>
+            <div class="settings-block">
+              <label class="settings-label" for="providerSel">Сервис</label>
+              <select id="providerSel">
+                <option value="openrouter">OpenRouter — рекомендуется</option>
+                <option value="yandex">Yandex AI Studio</option>
+                <option value="gemini">Google Gemini</option>
+                <option value="ollama">Ollama — локально</option>
+                <option value="custom">Свой OpenAI-совместимый API</option>
+              </select>
+              <p id="providerDescription" class="provider-note"></p>
+            </div>
+
+            <label id="openrouterFreeRow" class="switch-row"><span>Показывать только бесплатные модели<small>Включая автоматический роутер openrouter/free</small></span><input id="openrouterFreeToggle" class="switch" type="checkbox" checked></label>
+
+            <div id="providerBaseUrlRow" class="settings-block settings-hidden">
+              <label class="settings-label" for="providerBaseUrlInp">Адрес API</label>
+              <input id="providerBaseUrlInp" type="url" spellcheck="false" placeholder="https://example.com/v1">
+            </div>
+
+            <div id="yandexFolderRow" class="settings-block settings-hidden">
+              <label class="settings-label" for="yandexFolderInp">ID каталога Yandex Cloud</label>
+              <input id="yandexFolderInp" type="text" spellcheck="false" placeholder="b1g...">
+            </div>
+
+            <div class="settings-block">
+              <div class="settings-row"><label class="settings-label" for="modelIdInp">ID модели</label><button id="modelsRefresh" class="text-button" type="button">Обновить список</button></div>
+              <input id="modelIdInp" type="text" list="modelSuggestions" spellcheck="false" placeholder="openrouter/free">
+              <datalist id="modelSuggestions"></datalist>
+              <p id="modelHelp" class="provider-note">Модель также можно переключать в верхней панели чата.</p>
+            </div>
+
+            <div id="providerKeyRow" class="settings-block">
+              <div class="settings-row"><label id="providerKeyLabel" class="settings-label" for="keyInp">API-ключ</label><a id="providerKeyLink" class="provider-link" href="#" target="_blank" rel="noopener">Получить ключ</a></div>
+              <input id="keyInp" type="password" class="api-input" autocomplete="off">
+              <div class="api-actions"><button id="apiToggle" class="mini-btn secondary-btn" type="button">Показать</button><button id="apiTest" class="mini-btn secondary-btn" type="button">Проверить</button></div>
+              <p class="api-note">Ключ хранится только локально и не попадает в резервную копию.</p>
+            </div>
           </div>
 
           <div class="settings-card">
@@ -1386,6 +1425,7 @@
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
 <script src="config.js"></script>
+<script src="providers.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

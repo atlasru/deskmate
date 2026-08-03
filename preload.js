@@ -17,7 +17,9 @@ const api = Object.freeze({
   setLaunchAtStartup: (enabled) => ipcRenderer.invoke('system-settings:launch-at-startup', Boolean(enabled)),
   saveJsonFile: (payload) => ipcRenderer.invoke('file:save-json', payload),
   openJsonFile: () => ipcRenderer.invoke('file:open-json'),
-  openExternal: (url) => ipcRenderer.invoke('open-external', url)
+  openExternal: (url) => ipcRenderer.invoke('open-external', url),
+  aiRequest: (payload) => ipcRenderer.invoke('ai:request', payload),
+  cancelAIRequest: (requestId) => ipcRenderer.send('ai:cancel', requestId)
 });
 
 contextBridge.exposeInMainWorld('deskMateAPI', api);
