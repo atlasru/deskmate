@@ -2,10 +2,12 @@
   "name": "deskmate",
   "version": "3.1.1",
   "description": "Настраиваемый AI-компаньон для рабочего стола с OpenRouter, Yandex AI Studio, Gemini, Ollama и OpenAI-совместимыми API",
-  "main": "main.js",
+  "main": "bootstrap.js",
   "scripts": {
     "start": "electron .",
     "dev": "electron .",
+    "test": "node --test platform/tests/*.test.js",
+    "check": "node --check bootstrap.js && node --check preload.js && node --check main.js && node --check app.js",
     "dist": "electron-builder"
   },
   "keywords": [
@@ -43,8 +45,10 @@
       "config.js",
       "providers.js",
       "app.js",
+      "bootstrap.js",
       "main.js",
       "preload.js",
+      "platform/**/*",
       "tray16.png",
       "tray32.png",
       "package.json",
@@ -57,6 +61,9 @@
       "target": "portable",
       "signAndEditExecutable": false
     }
+  },
+  "dependencies": {
+    "sql.js": "^1.14.1"
   },
   "devDependencies": {
     "electron": "^33.0.0",
